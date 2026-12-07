@@ -170,11 +170,14 @@ def main():
         shutil.copy(os.path.join(SRC, name), os.path.join(OUT, name))
     shutil.copytree(os.path.join(SRC, "admin"), os.path.join(OUT, "admin"))
 
-    first_image = next((i for i in items if i["kind"] == "image"), None)
     og = ""
-    if first_image:
-        url = html.escape(SITE_URL + first_image["src"], quote=True)
+    if os.path.exists(os.path.join(SRC, "og-banner.jpg")):  # made by scripts/make_og_banner.py
+        shutil.copy(os.path.join(SRC, "og-banner.jpg"), os.path.join(OUT, "og-banner.jpg"))
+        url = html.escape(SITE_URL + "og-banner.jpg", quote=True)
         og = (f'<meta property="og:image" content="{url}">\n'
+              '<meta property="og:image:width" content="1200">\n'
+              '<meta property="og:image:height" content="630">\n'
+              '<meta property="og:image:alt" content="Six pictures side by side above the title Yuuki Gallery">\n'
               f'<meta name="twitter:image" content="{url}">')
 
     data = json.dumps({"items": items}, ensure_ascii=False).replace("</", "<\\/")
