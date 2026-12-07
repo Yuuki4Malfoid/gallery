@@ -14,6 +14,8 @@
   var token = "";
   var items = [];      // [{path, name, kind}] currently in the repo
   var info = {};       // info.json as an object
+  var order = null;    // order.json as a list of names (null when there is none)
+  var dirty = false;   // the list was dragged and the order is not saved yet
   var pending = [];    // files chosen but not uploaded yet
   var busy = false;
 
@@ -93,10 +95,11 @@
       var commitSha = ref.object.sha;
       return gh("/git/commits/" + commitSha).then(function (commit) {
         return gh("/git/trees/" + commit.tree.sha + "?recursive=1").then(function (tree) {
-          var list = [], infoSha = null;
+          var list = [], infoSha = null, orderSha = null;
           tree.tree.forEach(function (e) {
             if (e.type !== "blob") return;
             if (e.path === "info.json") infoSha = e.sha;
+            if (e.path === "order.json") orderSha = e.sha;
             var m = e.path.match(/^(images|videos)\/([^/]+)$/);
             if (!m) return;
             if (m[1] === "images" ? IMAGE_RE.test(m[2]) : VIDEO_RE.test(m[2])) {
@@ -104,17 +107,43 @@
             }
           });
           list.sort(function (a, b) { return a.name < b.name ? 1 : -1; });
-          var done = function (text) {
+          var done = function (text, orderText) {
+            order = null;
+            try { var o = orderText ? JSON.parse(orderText) : null; if (Array.isArray(o)) order = o.map(String); } catch (e) { order = null; }
             try { info = text ? JSON.parse(text) : {}; } catch (e) { throw new Error("info.json in the gallery is not valid JSON"); }
             if (!info || typeof info !== "object" || Array.isArray(info)) info = {};
             items = list;
+            dirty = false;
             return { commitSha: commitSha, treeSha: commit.tree.sha };
           };
-          if (!infoSha) return done("");
-          return gh("/git/blobs/" + infoSha).then(function (b) { return done(b64ToText(b.content)); });
+          var getText = function (sha) { return sha ? gh("/git/blobs/" + sha).then(function (b) { return b64ToText(b.content); }) : Promise.resolve(""); };
+          // the order the website currently shows, used until the first drag saves an order.json
+          return Promise.all([getText(infoSha), getText(orderSha), siteNames()]).then(function (r) {
+            var head = done(r[0], r[1]);
+            sortItems(r[2]);
+            return head;
+          });
         });
       });
     });
+  }
+
+  /* The order the live website shows, read from its page; [] when it cannot be read. */
+  function siteNames() {
+    return fetch("../", { cache: "no-store" }).then(function (r) { return r.text(); }).then(function (html) {
+      var m = html.match(/<script id="gallery-data"[^>]*>([\s\S]*?)<\/script>/);
+      var data = m ? JSON.parse(m[1]) : [];
+      var list = Array.isArray(data) ? data : (data.items || []);
+      return list.slice().sort(function (a, b) { return a.order - b.order; }).map(function (e) { return e.id; });
+    }).catch(function () { return []; });
+  }
+  /* Same rule as the build: files not in order.json come first, then the listed ones. Without order.json, follow the website. */
+  function sortItems(siteList) {
+    var rank = {}, base = order && order.length ? order : siteList;
+    base.forEach(function (n, i) { rank[n] = i; });
+    var fresh = items.filter(function (i) { return rank[i.name] === undefined; });
+    var known = items.filter(function (i) { return rank[i.name] !== undefined; }).sort(function (a, b) { return rank[a.name] - rank[b.name]; });
+    items = fresh.concat(known);
   }
 
   /* One commit with several changes: adds = [{path, b64 | text}], removes = [paths]; newInfo replaces info.json. */
@@ -126,7 +155,7 @@
       adds.forEach(function (a) {
         chain = chain.then(function () {
           if (onProgress) onProgress(++n, total, a.path);
-          return gh("/git/blobs", { method: "POST", body: { content: a.b64, encoding: "base64" } }).then(function (b) {
+          return gh("/git/blobs", { method: "POST", body: a.text != null ? { content: a.text, encoding: "utf-8" } : { content: a.b64, encoding: "base64" } }).then(function (b) {
             entries.push({ path: a.path, mode: "100644", type: "blob", sha: b.sha });
           });
         });
@@ -265,12 +294,13 @@
     $("#count").textContent = items.length ? "(" + items.length + ")" : "";
     if (!items.length) { box.innerHTML = '<p class="hint">Nothing here yet. Add your first picture above.</p>'; return; }
     box.innerHTML = "";
+    $("#order-bar").hidden = !dirty;
     items.forEach(function (it) {
       var f = info[it.name] || {};
       var d = document.createElement("details");
       d.className = "item";
       d.dataset.name = it.name;
-      d.innerHTML = '<summary>' + thumbHtml(it, rawUrl(it.path)) + '<div class="meta"><div class="name">' + esc(f.title || it.name) + '</div><div class="sub">' +
+      d.innerHTML = '<summary><span class="handle" title="Drag to reorder" aria-label="Drag to reorder">⠿</span>' + thumbHtml(it, rawUrl(it.path)) + '<div class="meta"><div class="name">' + esc(f.title || it.name) + '</div><div class="sub">' +
         esc(f.title ? it.name : (it.kind === "video" ? "clip" : "picture")) + (f.date ? " · " + esc(f.date) : "") + '</div></div></summary>' +
         '<form onsubmit="return false">' + fieldsHtml(f) +
         '<div class="actions"><button type="button" class="btn primary" data-save="' + esc(it.name) + '">Save</button>' +
@@ -278,6 +308,59 @@
       box.appendChild(d);
     });
   }
+  /* ---------- drag to reorder (pointer events, so it works with a finger too) ---------- */
+  var drag = null;
+  function onDragStart(ev) {
+    var h = ev.target.closest && ev.target.closest(".handle");
+    if (!h || busy) return;
+    var el = h.closest(".item");
+    ev.preventDefault();
+    drag = { el: el, id: ev.pointerId, y: ev.clientY };
+    el.classList.add("dragging");
+    h.setPointerCapture(ev.pointerId);
+    drag.h = h;
+    drag.timer = setInterval(autoScroll, 16);
+  }
+  function autoScroll() {
+    if (!drag) return;
+    var edge = 70, y = drag.y;
+    if (y < edge) window.scrollBy(0, -Math.ceil((edge - y) / 5));
+    else if (y > window.innerHeight - edge) window.scrollBy(0, Math.ceil((y - (window.innerHeight - edge)) / 5));
+    moveTo(y);
+  }
+  function moveTo(y) {
+    var box = $("#items");
+    var sibs = Array.prototype.filter.call(box.children, function (c) { return c !== drag.el; });
+    var before = null;
+    for (var i = 0; i < sibs.length; i++) {
+      var r = sibs[i].getBoundingClientRect();
+      if (y < r.top + r.height / 2) { before = sibs[i]; break; }
+    }
+    if (before !== drag.el.nextSibling) box.insertBefore(drag.el, before);
+  }
+  function onDragMove(ev) { if (drag && ev.pointerId === drag.id) { drag.y = ev.clientY; moveTo(ev.clientY); } }
+  function onDragEnd(ev) {
+    if (!drag || ev.pointerId !== drag.id) return;
+    clearInterval(drag.timer);
+    drag.el.classList.remove("dragging");
+    var names = Array.prototype.map.call($("#items").children, function (c) { return c.dataset.name; });
+    var before = items.map(function (i) { return i.name; }).join("\n");
+    if (names.join("\n") !== before) {
+      items = names.map(find);
+      dirty = true;
+      $("#order-bar").hidden = false;
+    }
+    drag = null;
+  }
+  function saveOrder() {
+    var names = items.map(function (i) { return i.name; });
+    setBusy(true); say("Saving the order…");
+    commit("Reorder the gallery", [{ path: "order.json", text: JSON.stringify(names, null, 2) + "\n" }], [], info).then(load).then(function () {
+      renderItems(); say(DONE_MSG, "ok");
+    }).catch(function (err) { say(explain(err), "err"); }).then(function () { setBusy(false); });
+  }
+  function cancelOrder() { setBusy(true); load().then(function () { renderItems(); say(""); }).catch(function (err) { say(explain(err), "err"); }).then(function () { setBusy(false); }); }
+
   function find(name) { return items.filter(function (i) { return i.name === name; })[0]; }
   function saveItem(name) {
     var form = $('#items details[data-name="' + CSS.escape(name) + '"] form');
@@ -296,7 +379,8 @@
     var newInfo = {};
     Object.keys(info).forEach(function (k) { if (k !== name) newInfo[k] = info[k]; });
     setBusy(true); say("Deleting…");
-    commit("Delete " + name, [], [it.path], newInfo).then(load).then(function () {
+    var adds = order ? [{ path: "order.json", text: JSON.stringify(order.filter(function (n) { return n !== name; }), null, 2) + "\n" }] : [];
+    commit("Delete " + name, adds, [it.path], newInfo).then(load).then(function () {
       renderItems(); say(DONE_MSG, "ok");
     }).catch(function (err) { say(explain(err), "err"); }).then(function () { setBusy(false); });
   }
@@ -336,9 +420,16 @@
   });
   $("#files").addEventListener("change", function (ev) { addFiles(ev.target.files); ev.target.value = ""; });
   $("#upload").addEventListener("click", upload);
+  $("#save-order").addEventListener("click", saveOrder);
+  $("#cancel-order").addEventListener("click", cancelOrder);
+  $("#items").addEventListener("pointerdown", onDragStart);
+  $("#items").addEventListener("pointermove", onDragMove);
+  $("#items").addEventListener("pointerup", onDragEnd);
+  $("#items").addEventListener("pointercancel", onDragEnd);
+  $("#items").addEventListener("click", function (ev) { if (ev.target.closest(".handle")) ev.preventDefault(); });
   $("#signout").addEventListener("click", function () {
     try { localStorage.removeItem(TOKEN_KEY); } catch (e) { /* ignore */ }
-    token = ""; pending = []; items = []; info = {};
+    token = ""; pending = []; items = []; info = {}; order = null; dirty = false;
     $("#app").hidden = true; $("#setup").hidden = false; $("#token").value = "";
     $("#who").textContent = "Upload, describe and delete pictures and clips.";
     say("");

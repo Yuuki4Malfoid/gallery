@@ -8,6 +8,8 @@ Everything is optional:
             /admin/ page. Anything left out is simply not shown.
 
 Order: newest first, by `date` if given, else by the git commit that added the file; ties are ordered by name.
+order.json (optional, written by the /admin/ page when files are dragged into place) is a list of file names, top first.
+Files named there come after files not named there (new uploads), in the listed order.
 The page itself lives in site/ (index.html, style.css, app.js); the data is embedded into index.html.
 
     python3 scripts/build_site.py      # writes _site/
@@ -61,6 +63,20 @@ def read_info():
                 print(f"warning: info.json: {name}: unknown field '{key}' ignored (known: {', '.join(FIELDS)})", file=sys.stderr)
         info[str(name)] = fields
     return info
+
+
+def read_order():
+    path = os.path.join(ROOT, "order.json")
+    if not os.path.exists(path):
+        return []
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+    except ValueError as err:
+        fail(f"order.json is not valid JSON: {err}")
+    if not isinstance(data, list):
+        fail("order.json must be a list of file names")
+    return [str(n) for n in data]
 
 
 def parse_date(value):
@@ -151,6 +167,9 @@ def collect():
     for name in unknown:
         print(f"warning: info.json: no file named '{name}' in images/ or videos/", file=sys.stderr)
     items.sort(key=lambda i: (-i["ts"], i["kind"] != "image", i["id"]))
+    manual = {name: n for n, name in reversed(list(enumerate(read_order())))}
+    if manual:  # stable sort: files not in order.json keep the default order and come first
+        items.sort(key=lambda i: manual.get(i["id"], -1))
     for n, item in enumerate(items):
         item["order"] = n  # position in the "Newest" order; the page reverses it for "Oldest"
     return items
