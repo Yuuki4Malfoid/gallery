@@ -1,21 +1,27 @@
 #!/usr/bin/env python3
-"""Build the gallery page into _site/. Standard library only, no required fields.
+"""Build the gallery page into _site/. Needs PyYAML (pip install pyyaml).
 
 Everything is optional:
-  images/   any .jpg/.jpeg/.png/.webp/.gif, shown in the grid
-  videos/   any .mp4/.webm/.mov, shown in the grid and played in the viewer
-  captions.txt   optional, one line per file:  FILENAME | Title
+  images/   any .jpg/.jpeg/.png/.webp/.gif
+  videos/   any .mp4/.webm/.mov
+  info.yaml optional details per file (title, date, tags, description, tool, prompt, link); see the comments in it.
+            Anything left out is simply not shown.
 
-Order: newest upload first (by the git commit that added the file); files added together are ordered by name.
-The page itself lives in site/ (index.html, style.css, app.js).
+Order: newest first, by `date` if given, else by the git commit that added the file; ties are ordered by name.
+The page itself lives in site/ (index.html, style.css, app.js); the data is embedded into index.html.
 
     python3 scripts/build_site.py      # writes _site/
 """
+import datetime
 import html
+import json
 import os
 import shutil
 import subprocess
+import sys
 import urllib.parse
+
+import yaml
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, "site")
@@ -23,21 +29,79 @@ OUT = os.path.join(ROOT, "_site")
 SITE_URL = "https://yuuki4malfoid.github.io/gallery/"
 IMAGE_EXT = {".jpg", ".jpeg", ".png", ".webp", ".gif"}
 VIDEO_EXT = {".mp4", ".webm", ".mov"}
+FIELDS = ("title", "date", "tags", "description", "tool", "prompt", "link")
 
 
-def read_captions():
-    path = os.path.join(ROOT, "captions.txt")
-    captions = {}
+def fail(message):
+    print(f"error: {message}", file=sys.stderr)
+    sys.exit(1)
+
+
+def text(value):
+    return "" if value is None else str(value).strip()
+
+
+def read_info():
+    path = os.path.join(ROOT, "info.yaml")
     if not os.path.exists(path):
-        return captions
-    with open(path, encoding="utf-8") as f:
-        for line in f:
-            line = line.strip()
-            if not line or line.startswith("#") or "|" not in line:
-                continue
-            name, title = line.split("|", 1)
-            captions[name.strip()] = title.strip()
-    return captions
+        return {}
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = yaml.safe_load(f)
+    except yaml.YAMLError as err:
+        fail(f"info.yaml is not valid YAML: {err}")
+    if data is None:
+        return {}
+    if not isinstance(data, dict):
+        fail("info.yaml must be a list of 'FILENAME:' entries")
+    info = {}
+    for name, fields in data.items():
+        if fields is None:
+            continue
+        if not isinstance(fields, dict):
+            fail(f"info.yaml: the entry for {name} must contain fields such as 'title:'")
+        for key in fields:
+            if key not in FIELDS:
+                print(f"warning: info.yaml: {name}: unknown field '{key}' ignored (known: {', '.join(FIELDS)})", file=sys.stderr)
+        info[str(name)] = fields
+    return info
+
+
+def parse_date(value):
+    """Return (iso string, unix time) for a date like 2026-12-01, or ('', None) when absent or unreadable."""
+    if value is None or text(value) == "":
+        return "", None
+    if isinstance(value, datetime.datetime):
+        value = value.date()
+    if isinstance(value, datetime.date):
+        d = value
+    else:
+        try:
+            d = datetime.date.fromisoformat(text(value)[:10])
+        except ValueError:
+            print(f"warning: info.yaml: date '{value}' ignored (use YYYY-MM-DD)", file=sys.stderr)
+            return "", None
+    ts = int(datetime.datetime(d.year, d.month, d.day, tzinfo=datetime.timezone.utc).timestamp())
+    return d.isoformat(), ts
+
+
+def parse_tags(value):
+    if value is None:
+        return []
+    items = value.split(",") if isinstance(value, str) else value
+    tags = []
+    for t in items:
+        t = text(t).lstrip("#").strip()
+        if t and t.lower() not in [x.lower() for x in tags]:
+            tags.append(t)
+    return tags
+
+
+def link_label(url):
+    host = urllib.parse.urlparse(url).netloc.lower().removeprefix("www.")
+    names = {"x.com": "Post on X", "twitter.com": "Post on X", "instagram.com": "Post on Instagram",
+             "tiktok.com": "Post on TikTok", "youtube.com": "Video on YouTube", "youtu.be": "Video on YouTube"}
+    return names.get(host, "Link")
 
 
 def added_times():
@@ -59,6 +123,7 @@ def added_times():
 
 def collect():
     times = added_times()
+    info = read_info()
     items = []
     for folder, kind, exts in (("images", "image", IMAGE_EXT), ("videos", "video", VIDEO_EXT)):
         src = os.path.join(ROOT, folder)
@@ -68,44 +133,35 @@ def collect():
             if os.path.splitext(name)[1].lower() not in exts:
                 continue
             rel = f"{folder}/{name}"
-            ts = times.get(rel)
-            if ts is None:
-                ts = int(os.path.getmtime(os.path.join(src, name)))
-            items.append({"kind": kind, "name": name, "rel": rel, "ts": ts})
-    items.sort(key=lambda i: (-i["ts"], i["kind"] != "image", i["name"]))
+            fields = info.get(name, {})
+            date, date_ts = parse_date(fields.get("date"))
+            ts = date_ts if date_ts is not None else times.get(rel, int(os.path.getmtime(os.path.join(src, name))))
+            link = text(fields.get("link"))
+            items.append({
+                "id": name,
+                "kind": kind,
+                "src": urllib.parse.quote(rel),
+                "ts": ts,
+                "date": date,
+                "title": text(fields.get("title")),
+                "description": text(fields.get("description")),
+                "tags": parse_tags(fields.get("tags")),
+                "tool": text(fields.get("tool")),
+                "prompt": text(fields.get("prompt")),
+                "link": link,
+                "linkLabel": link_label(link) if link else "",
+            })
+    unknown = sorted(set(info) - {i["id"] for i in items})
+    for name in unknown:
+        print(f"warning: info.yaml: no file named '{name}' in images/ or videos/", file=sys.stderr)
+    items.sort(key=lambda i: (-i["ts"], i["kind"] != "image", i["id"]))
+    for n, item in enumerate(items):
+        item["order"] = n  # position in the "Newest" order; the page reverses it for "Oldest"
     return items
-
-
-def card(item, title):
-    rel = html.escape(urllib.parse.quote(item["rel"]), quote=True)
-    label = html.escape(title or item["name"], quote=True)
-    if item["kind"] == "image":
-        thumb = f'<img src="{rel}" alt="{label}" loading="lazy" decoding="async">'
-        badge = ""
-    else:
-        thumb = f'<video src="{rel}#t=0.1" muted playsinline preload="metadata" aria-label="{label}"></video>'
-        badge = '<span class="badge video">▶ Clip</span>'
-    body = f'<div class="card-body"><h3>{html.escape(title)}</h3></div>' if title else ""
-    return (f'    <a class="card" href="#/{html.escape(urllib.parse.quote(item["name"]), quote=True)}" '
-            f'data-kind="{item["kind"]}" data-src="{rel}" data-title="{html.escape(title, quote=True)}">'
-            f'<div class="thumb">{thumb}</div><div class="card-badges">{badge}</div>{body}</a>')
-
-
-def chips(items):
-    images = sum(1 for i in items if i["kind"] == "image")
-    videos = len(items) - images
-    if not images or not videos:
-        return ""
-    def chip(key, text, n, on=False):
-        return f'<button type="button" class="chip" data-filter="{key}" aria-pressed="{str(on).lower()}">{text}<span class="n">{n}</span></button>'
-    return ('<div class="chips" role="group" aria-label="Media type">'
-            + chip("all", "All", len(items), True) + chip("image", "Images", images) + chip("video", "Clips", videos)
-            + "</div>")
 
 
 def main():
     items = collect()
-    captions = read_captions()
 
     if os.path.exists(OUT):
         shutil.rmtree(OUT)
@@ -120,16 +176,14 @@ def main():
     first_image = next((i for i in items if i["kind"] == "image"), None)
     og = ""
     if first_image:
-        url = html.escape(SITE_URL + urllib.parse.quote(first_image["rel"]), quote=True)
+        url = html.escape(SITE_URL + first_image["src"], quote=True)
         og = (f'<meta property="og:image" content="{url}">\n'
               f'<meta name="twitter:image" content="{url}">')
 
+    data = json.dumps({"items": items}, ensure_ascii=False).replace("</", "<\\/")
     with open(os.path.join(SRC, "index.html"), encoding="utf-8") as f:
         page = f.read()
-    page = (page.replace("@@SITE_URL@@", SITE_URL)
-                .replace("@@OG_IMAGE@@", og)
-                .replace("@@CHIPS@@", chips(items))
-                .replace("@@CARDS@@", "\n".join(card(i, captions.get(i["name"], "")) for i in items)))
+    page = page.replace("@@SITE_URL@@", SITE_URL).replace("@@OG_IMAGE@@", og).replace("@@DATA@@", data)
     with open(os.path.join(OUT, "index.html"), "w", encoding="utf-8") as f:
         f.write(page)
     with open(os.path.join(OUT, ".nojekyll"), "w") as f:

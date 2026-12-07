@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Yuuki4Malfoid · Gallery</title>
+<title>Yuuki Gallery</title>
 <meta name="description" content="Pictures and clips by Yuuki4Malfoid.">
 <meta name="theme-color" content="#0d0907">
-<meta property="og:title" content="Yuuki4Malfoid · Gallery">
+<meta property="og:title" content="Yuuki Gallery">
 <meta property="og:description" content="Pictures and clips by Yuuki4Malfoid.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="@@SITE_URL@@">
@@ -28,15 +28,56 @@
 </header>
 
 <main>
-  <section class="controls" aria-label="Filter">
-    @@CHIPS@@
-    <p id="result-count" aria-live="polite"></p>
+  <section class="controls" aria-label="Search and filters">
+    <div class="searchbar">
+      <label class="search">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+        <input id="q" type="search" placeholder="Search titles, tags, descriptions…" autocomplete="off" spellcheck="false" aria-label="Search">
+        <kbd>/</kbd>
+      </label>
+      <label class="sort">
+        <span>Sort</span>
+        <select id="sort" aria-label="Sort">
+          <option value="newest">Newest</option>
+          <option value="oldest">Oldest</option>
+        </select>
+      </label>
+      <div id="mini" class="mini" role="button" tabindex="0" aria-expanded="true" aria-controls="expand" aria-label="Show all filters">
+        <div id="mini-pills" class="mini-pills"></div>
+        <span id="mini-count" class="mini-count"></span>
+      </div>
+      <button id="toggle-filters" class="btn toggle" aria-expanded="true" aria-controls="expand">
+        <span class="toggle-label">Collapse</span><span id="filter-count" class="count-badge" hidden></span>
+        <svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg>
+      </button>
+    </div>
+    <div id="expand" class="expand">
+    <div id="filters" class="filters">
+      <div class="chip-row" data-facet="media"><span class="row-label">Media</span><div class="chips"></div></div>
+      <div class="chip-row" data-facet="tag"><span class="row-label">Tags</span><div class="chips"></div></div>
+    </div>
+    <div class="status-line">
+      <p id="result-count" aria-live="polite"></p>
+      <div id="active" class="active-filters"></div>
+    </div>
+    </div>
   </section>
 
-  <section id="grid" class="grid" aria-label="Gallery">
-@@CARDS@@
+  <section id="wheel" class="wheel" aria-label="Featured images, in random order" hidden>
+    <div class="wheel-head">
+      <span class="wheel-title"><span aria-hidden="true">✦</span> Featured <span class="wheel-sub">random order</span></span>
+      <button id="wheel-toggle" class="wheel-toggle" type="button" aria-expanded="true" aria-controls="wheel-body">
+        <span class="wheel-toggle-label">Hide</span>
+        <svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg>
+      </button>
+    </div>
+    <div id="wheel-body" class="wheel-body">
+      <div id="wheel-viewport" class="wheel-viewport"><div id="wheel-track" class="wheel-track"></div></div>
+    </div>
   </section>
-  <p id="empty" class="empty" hidden>No media yet.</p>
+
+  <section id="grid" class="grid" aria-label="Gallery"></section>
+  <p id="empty" class="empty" hidden>Nothing matches. <button class="linkish" data-action="clear">Clear search and filters</button></p>
 </main>
 
 <div id="detail" class="detail" role="dialog" aria-modal="true" aria-label="Viewer" hidden>
@@ -46,19 +87,21 @@
       <div class="media-frame" id="media-frame"></div>
       <button class="nav prev" data-action="prev" aria-label="Previous (←)">‹</button>
       <button class="nav next" data-action="next" aria-label="Next (→)">›</button>
-      <button class="close" data-action="close" aria-label="Close (Esc)">×</button>
     </div>
     <div class="detail-info" id="detail-info"></div>
+    <button class="close" data-action="close" aria-label="Close (Esc)">×</button>
   </article>
 </div>
 
 <footer class="site-footer">
   <div class="footer-inner">
     <p class="footer-cta"><a class="cta cta-sm" href="https://x.com/Yuuki4Malfoid" target="_blank" rel="noopener"><span aria-hidden="true">𝕏</span> Follow on X<span class="cta-arrow" aria-hidden="true">↗</span></a></p>
-    <p class="meta">Gallery of <a href="https://x.com/Yuuki4Malfoid" target="_blank" rel="noopener">@Yuuki4Malfoid</a> · <a href="https://github.com/Yuuki4Malfoid/gallery" target="_blank" rel="noopener">Source on GitHub</a></p>
+    <p>Pictures and clips by <a href="https://x.com/Yuuki4Malfoid" target="_blank" rel="noopener">@Yuuki4Malfoid</a>.</p>
+    <p class="meta credit">Website by <a href="https://github.com/rhedak" target="_blank" rel="noopener">rhedak</a> (<a href="https://x.com/rhedak1" target="_blank" rel="noopener">@rhedak1</a> on X) · <a href="https://github.com/Yuuki4Malfoid/gallery" target="_blank" rel="noopener">Source on GitHub</a></p>
   </div>
 </footer>
 
+<script id="gallery-data" type="application/json">@@DATA@@</script>
 <script src="app.js" defer></script>
 </body>
 </html>

@@ -1,6 +1,6 @@
 name: Pages
 
-# Rebuilds and publishes the gallery whenever something changes in images/, videos/ or captions.txt.
+# Rebuilds and publishes the gallery whenever something changes in images/, videos/ or info.yaml.
 # One-time setup: Settings -> Pages -> Build and deployment -> Source: "GitHub Actions".
 on:
   push:
@@ -27,6 +27,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+
+      - name: Install build dependencies
+        run: pip install pyyaml
 
       - name: Build the site
         run: python3 scripts/build_site.py

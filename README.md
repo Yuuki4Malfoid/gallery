@@ -1,6 +1,6 @@
 # Gallery
 
-A simple photo and video gallery. The site is built from the files in this repo and published with GitHub Pages.
+A photo and video gallery. The site is built from the files in this repo and published with GitHub Pages.
 
 ## Adding media (phone or computer)
 
@@ -10,16 +10,25 @@ A simple photo and video gallery. The site is built from the files in this repo 
 
 The site rebuilds by itself a minute or two later, with the newest uploads first. Nothing else is required: no titles, dates or other fields.
 
-## Optional: titles
+## Optional: titles, tags and other details
 
-To give a picture or clip a title, add a line to `captions.txt` in the top folder:
+Every field is optional, and so is the whole file. To describe a picture or clip, open `info.yaml` in the top folder
+(it has an example in the comments) and add an entry with the exact file name:
 
+```yaml
+IMG_7673.jpg:
+  title: Sunset at the lake
+  date: 2026-12-01
+  tags: [christmas, cozy]
+  description: Anything you want to say about it.
+  tool: Grok Imagine
+  prompt: The prompt that made it
+  link: https://x.com/Yuuki4Malfoid/status/1234567890
 ```
-IMG_7673.jpg | Sunset at the lake
-DRW3oDZH0lKQHRvM.mp4 | The dance
-```
 
-The file name must match exactly. Files without a line simply show without a title.
+Use only the fields you want: anything left out is not shown on the site. The gallery is ordered newest first (by `date`,
+or by the upload date when there is none). If `info.yaml` has a typo, the site keeps showing the last good version and
+the **Actions** tab shows a red cross with the reason.
 
 ## Removing media
 
