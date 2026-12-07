@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#0d0907">
+<title>Manage · Yuuki Gallery</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230d0907'/%3E%3Cpath d='M32 10l5 17 17 5-17 5-5 17-5-17-17-5 17-5z' fill='%23f2a54c'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="../style.css">
+<link rel="stylesheet" href="admin.css">
+</head>
+<body class="admin">
+<header class="hero">
+  <div class="hero-inner">
+    <div class="hero-text">
+      <h1>Manage <span>Gallery</span></h1>
+      <p class="lede" id="who">Upload, describe and delete pictures and clips.</p>
+    </div>
+    <a class="cta cta-sm" href="../">View site<span class="cta-arrow" aria-hidden="true">↗</span></a>
+  </div>
+</header>
+
+<main class="admin-main">
+  <p id="status" class="status" role="status" hidden></p>
+
+  <!-- First visit: paste the access token once -->
+  <section id="setup" class="panel" hidden>
+    <h2>Sign in</h2>
+    <p>This page changes the gallery through GitHub, so it needs a personal access token. You only do this once per phone, and the token stays on this phone.</p>
+    <ol class="steps">
+      <li>Open <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">github.com/settings/personal-access-tokens/new</a> while signed in to GitHub as <b>Yuuki4Malfoid</b>.</li>
+      <li>Token name: <b>gallery</b>. Expiration: the longest offered.</li>
+      <li>Repository access: <b>Only select repositories</b>, then pick <b>gallery</b>.</li>
+      <li>Under Permissions open <b>Repository permissions</b> and set <b>Contents</b> to <b>Read and write</b>.</li>
+      <li>Tap <b>Generate token</b>, copy it, and paste it here.</li>
+    </ol>
+    <form id="token-form" class="row">
+      <input id="token" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="github_pat_…" aria-label="Access token" required>
+      <button class="btn primary" type="submit">Sign in</button>
+    </form>
+  </section>
+
+  <div id="app" hidden>
+    <section class="panel">
+      <h2>Add pictures and clips</h2>
+      <label class="btn primary pick">
+        <input id="files" type="file" multiple accept="image/*,video/*" hidden>
+        Choose from this phone
+      </label>
+      <p class="hint">Pictures: jpg, png, webp, gif. Clips: mp4, webm, mov. Every field below is optional.</p>
+      <div id="pending" class="items"></div>
+      <button id="upload" class="btn primary" type="button" hidden>Upload</button>
+    </section>
+
+    <section class="panel">
+      <h2>Your gallery <span id="count" class="count"></span></h2>
+      <div id="items" class="items"></div>
+    </section>
+
+    <p class="signout"><button id="signout" class="linkish" type="button">Sign out of this phone</button></p>
+  </div>
+</main>
+
+<script src="admin.js" defer></script>
+</body>
+</html>

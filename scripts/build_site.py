@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Build the gallery page into _site/. Needs PyYAML (pip install pyyaml).
+"""Build the gallery page into _site/. Standard library only.
 
 Everything is optional:
   images/   any .jpg/.jpeg/.png/.webp/.gif
   videos/   any .mp4/.webm/.mov
-  info.yaml optional details per file (title, date, tags, description, tool, prompt, link); see the comments in it.
-            Anything left out is simply not shown.
+  info.json optional details per file (title, date, tags, description, tool, prompt, link), written by the
+            /admin/ page. Anything left out is simply not shown.
 
 Order: newest first, by `date` if given, else by the git commit that added the file; ties are ordered by name.
 The page itself lives in site/ (index.html, style.css, app.js); the data is embedded into index.html.
@@ -20,8 +20,6 @@ import shutil
 import subprocess
 import sys
 import urllib.parse
-
-import yaml
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, "site")
@@ -42,27 +40,25 @@ def text(value):
 
 
 def read_info():
-    path = os.path.join(ROOT, "info.yaml")
+    path = os.path.join(ROOT, "info.json")
     if not os.path.exists(path):
         return {}
     try:
         with open(path, encoding="utf-8") as f:
-            data = yaml.safe_load(f)
-    except yaml.YAMLError as err:
-        fail(f"info.yaml is not valid YAML: {err}")
-    if data is None:
-        return {}
+            data = json.load(f)
+    except ValueError as err:
+        fail(f"info.json is not valid JSON: {err}")
     if not isinstance(data, dict):
-        fail("info.yaml must be a list of 'FILENAME:' entries")
+        fail("info.json must be an object with one entry per file name")
     info = {}
     for name, fields in data.items():
         if fields is None:
             continue
         if not isinstance(fields, dict):
-            fail(f"info.yaml: the entry for {name} must contain fields such as 'title:'")
+            fail(f"info.json: the entry for {name} must be an object such as {{\"title\": \"...\"}}")
         for key in fields:
             if key not in FIELDS:
-                print(f"warning: info.yaml: {name}: unknown field '{key}' ignored (known: {', '.join(FIELDS)})", file=sys.stderr)
+                print(f"warning: info.json: {name}: unknown field '{key}' ignored (known: {', '.join(FIELDS)})", file=sys.stderr)
         info[str(name)] = fields
     return info
 
@@ -79,7 +75,7 @@ def parse_date(value):
         try:
             d = datetime.date.fromisoformat(text(value)[:10])
         except ValueError:
-            print(f"warning: info.yaml: date '{value}' ignored (use YYYY-MM-DD)", file=sys.stderr)
+            print(f"warning: info.json: date '{value}' ignored (use YYYY-MM-DD)", file=sys.stderr)
             return "", None
     ts = int(datetime.datetime(d.year, d.month, d.day, tzinfo=datetime.timezone.utc).timestamp())
     return d.isoformat(), ts
@@ -153,7 +149,7 @@ def collect():
             })
     unknown = sorted(set(info) - {i["id"] for i in items})
     for name in unknown:
-        print(f"warning: info.yaml: no file named '{name}' in images/ or videos/", file=sys.stderr)
+        print(f"warning: info.json: no file named '{name}' in images/ or videos/", file=sys.stderr)
     items.sort(key=lambda i: (-i["ts"], i["kind"] != "image", i["id"]))
     for n, item in enumerate(items):
         item["order"] = n  # position in the "Newest" order; the page reverses it for "Oldest"
@@ -172,6 +168,7 @@ def main():
             shutil.copytree(src, os.path.join(OUT, folder))
     for name in ("style.css", "app.js"):
         shutil.copy(os.path.join(SRC, name), os.path.join(OUT, name))
+    shutil.copytree(os.path.join(SRC, "admin"), os.path.join(OUT, "admin"))
 
     first_image = next((i for i in items if i["kind"] == "image"), None)
     og = ""
