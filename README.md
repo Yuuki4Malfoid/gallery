@@ -8,7 +8,7 @@ A simple photo and video gallery. The site is built from the files in this repo 
 2. Open the `images` folder (for pictures) or the `videos` folder (for clips).
 3. Tap **Add file** → **Upload files**, choose your files, then tap **Commit changes**.
 
-The site rebuilds by itself a minute or two later. Nothing else is required: no titles, dates or other fields.
+The site rebuilds by itself a minute or two later, with the newest uploads first. Nothing else is required: no titles, dates or other fields.
 
 ## Optional: titles
 

@@ -21,6 +21,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # the build orders media by the commit that added each file
 
       - uses: actions/setup-python@v5
         with:
